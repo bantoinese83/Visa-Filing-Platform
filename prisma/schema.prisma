@@ -1,0 +1,242 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// User roles enum
+enum UserRole {
+  APPLICANT
+  AGENT
+  ADMIN
+}
+
+// Application status enum
+enum ApplicationStatus {
+  DRAFT
+  SUBMITTED
+  UNDER_REVIEW
+  DOCUMENTS_REQUESTED
+  APPROVED
+  REJECTED
+  COMPLETED
+}
+
+// Document status enum
+enum DocumentStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  REQUESTED
+}
+
+// Payment status enum
+enum PaymentStatus {
+  PENDING
+  COMPLETED
+  FAILED
+  REFUNDED
+}
+
+// User model - extends Stack Auth user
+model User {
+  id            String    @id @default(cuid())
+  email         String    @unique
+  displayName   String?
+  avatar        String?
+  role          UserRole  @default(APPLICANT)
+  isActive      Boolean   @default(true)
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  // Relations
+  applications  Application[]
+  assignedApplications Application[] @relation("AgentApplications")
+  messages      Message[]
+  documents     Document[]
+  payments      Payment[]
+  notes         Note[]
+
+  @@map("users")
+}
+
+// Visa application model
+model Application {
+  id              String            @id @default(cuid())
+  applicationNumber String          @unique
+  visaType        String
+  destination     String
+  purpose         String
+  travelDate      DateTime?
+  returnDate      DateTime?
+  
+  // Personal information
+  firstName       String
+  lastName        String
+  dateOfBirth     DateTime
+  nationality     String
+  passportNumber  String?
+  passportExpiry  DateTime?
+  
+  // Contact information
+  phone           String?
+  address         String?
+  city            String?
+  country         String?
+  postalCode      String?
+  
+  // Application details
+  status          ApplicationStatus @default(DRAFT)
+  priority        String            @default("NORMAL")
+  estimatedProcessingTime Int?
+  
+  // Financial information
+  totalCost       Decimal?          @db.Decimal(10, 2)
+  paidAmount      Decimal?          @db.Decimal(10, 2)
+  
+  // Timestamps
+  submittedAt     DateTime?
+  reviewedAt      DateTime?
+  completedAt     DateTime?
+  createdAt       DateTime          @default(now())
+  updatedAt       DateTime          @updatedAt
+  
+  // Relations
+  applicant       User              @relation(fields: [applicantId], references: [id], onDelete: Cascade)
+  applicantId     String
+  assignedAgent   User?             @relation("AgentApplications", fields: [assignedAgentId], references: [id])
+  assignedAgentId String?
+  documents       Document[]
+  payments        Payment[]
+  messages        Message[]
+  notes           Note[]
+  
+  @@map("applications")
+}
+
+// Document model
+model Document {
+  id              String          @id @default(cuid())
+  name            String
+  type            String
+  fileName        String
+  fileUrl         String
+  fileSize        Int
+  mimeType        String
+  status          DocumentStatus   @default(PENDING)
+  isRequired      Boolean          @default(false)
+  
+  // Document metadata
+  uploadedAt      DateTime        @default(now())
+  reviewedAt      DateTime?
+  reviewedBy      String?
+  rejectionReason String?
+  
+  // Relations
+  application     Application      @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  applicationId   String
+  uploadedBy      User            @relation(fields: [uploadedById], references: [id])
+  uploadedById    String
+  
+  @@map("documents")
+}
+
+// Payment model
+model Payment {
+  id              String          @id @default(cuid())
+  stripePaymentId String?         @unique
+  amount          Decimal         @db.Decimal(10, 2)
+  currency        String          @default("USD")
+  status          PaymentStatus   @default(PENDING)
+  description     String?
+  
+  // Payment metadata
+  paidAt          DateTime?
+  refundedAt      DateTime?
+  refundAmount    Decimal?        @db.Decimal(10, 2)
+  
+  // Relations
+  application     Application      @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  applicationId   String
+  user            User            @relation(fields: [userId], references: [id])
+  userId          String
+  
+  createdAt       DateTime        @default(now())
+  updatedAt       DateTime        @updatedAt
+  
+  @@map("payments")
+}
+
+// Message model for communication
+model Message {
+  id              String          @id @default(cuid())
+  content         String
+  isInternal      Boolean         @default(false)
+  isRead          Boolean         @default(false)
+  
+  // Relations
+  application     Application      @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  applicationId   String
+  sender          User            @relation(fields: [senderId], references: [id])
+  senderId        String
+  
+  createdAt       DateTime        @default(now())
+  
+  @@map("messages")
+}
+
+// Note model for internal notes
+model Note {
+  id              String          @id @default(cuid())
+  content         String
+  isPrivate       Boolean         @default(true)
+  
+  // Relations
+  application     Application?     @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  applicationId   String?
+  user            User            @relation(fields: [userId], references: [id])
+  userId          String
+  
+  createdAt       DateTime        @default(now())
+  updatedAt       DateTime        @updatedAt
+  
+  @@map("notes")
+}
+
+// System configuration model
+model SystemConfig {
+  id              String          @id @default(cuid())
+  key             String          @unique
+  value           String
+  description     String?
+  isActive        Boolean         @default(true)
+  
+  createdAt       DateTime        @default(now())
+  updatedAt       DateTime        @updatedAt
+  
+  @@map("system_configs")
+}
+
+// Visa types configuration
+model VisaType {
+  id              String          @id @default(cuid())
+  name            String          @unique
+  description     String?
+  baseCost        Decimal         @db.Decimal(10, 2)
+  processingTime  Int             // in days
+  isActive        Boolean         @default(true)
+  
+  // Required documents
+  requiredDocuments String[]      // JSON array of required document types
+  
+  createdAt       DateTime        @default(now())
+  updatedAt       DateTime        @updatedAt
+  
+  @@map("visa_types")
+}

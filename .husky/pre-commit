@@ -1,0 +1,19 @@
+#!/usr/bin/env sh
+. "$(dirname -- "$0")/_/husky.sh"
+
+# Run linting
+npm run lint
+
+# Run type checking
+npm run test:types
+
+# Run unit tests
+npm run test
+
+# Run security audit
+npm run test:security:audit
+
+# Run accessibility check
+npm run test:accessibility
+
+echo "✅ All pre-commit checks passed!" 
